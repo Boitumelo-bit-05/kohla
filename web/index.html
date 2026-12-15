@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kohla</title>
+  <style>
+    body { font-family: sans-serif; max-width: 480px; margin: 20px auto; padding: 0 12px; }
+    input, textarea, button { width: 100%; padding: 12px; margin: 6px 0; font-size: 16px; box-sizing: border-box; }
+    .card { background: #f2f2f2; padding: 10px; margin: 8px 0; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <h2>Kohla</h2>
+
+  <h3>Register a place</h3>
+  <input id="name" placeholder="Place name">
+  <textarea id="landmarks" placeholder="Landmarks and directions"></textarea>
+  <button onclick="getLocation()">Use my location</button>
+  <input id="lat" placeholder="Latitude">
+  <input id="lng" placeholder="Longitude">
+  <button onclick="register()">Get Kohla code</button>
+  <div id="registerResult"></div>
+
+  <h3>Find a place</h3>
+  <input id="query" placeholder="Enter code or landmark words">
+  <button onclick="find()">Search</button>
+  <div id="findResult"></div>
+
+  <script>
+    function getLocation() {
+      navigator.geolocation.getCurrentPosition(p => {
+        document.getElementById("lat").value = p.coords.latitude;
+        document.getElementById("lng").value = p.coords.longitude;
+      }, () => alert("Could not get location"));
+    }
+
+    function show(p) {
+      return `<div class="card"><b>${p.code}</b> - ${p.name}<br>${p.landmarks}<br>
+        <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank">Open in Maps</a></div>`;
+    }
+
+    async function register() {
+      const res = await fetch("/places", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          name: document.getElementById("name").value,
+          landmarks: document.getElementById("landmarks").value,
+          lat: document.getElementById("lat").value,
+          lng: document.getElementById("lng").value
+        })
+      });
+      const data = await res.json();
+      document.getElementById("registerResult").textContent = "";
+      document.getElementById("registerResult").innerHTML =
+        res.ok ? show(data) : "Error: " + data.error;
+    }
+
+    async function find() {
+      const q = document.getElementById("query").value.trim();
+      let res = await fetch("/places/" + encodeURIComponent(q));
+      let out = "";
+      if (res.ok) {
+        out = show(await res.json());
+      } else {
+        res = await fetch("/search?q=" + encodeURIComponent(q));
+        const list = await res.json();
+        out = list.length ? list.map(show).join("") : "No places found";
+      }
+      document.getElementById("findResult").innerHTML = out;
+    }
+  </script>
+</body>
+</html>
