@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kohla Courier</title>
+  <style>
+    body { font-family: sans-serif; max-width: 480px; margin: 20px auto; padding: 0 12px; }
+    input, button { width: 100%; padding: 14px; margin: 6px 0; font-size: 18px; box-sizing: border-box; }
+    .card { background: #f2f2f2; padding: 12px; margin: 10px 0; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <p><a href="/">Places</a> | <a href="/deliveries">Deliveries</a> | Courier</p>
+  <h2>Open deliveries</h2>
+  <button onclick="loadJobs()">Refresh</button>
+  <div id="jobs">Loading...</div>
+
+  <script>
+    const NEXT = {created: "picked_up", picked_up: "in_transit", in_transit: "delivered"};
+
+    async function loadJobs() {
+      const box = document.getElementById("jobs");
+      try {
+        const res = await fetch("/api/deliveries");
+        const jobs = await res.json();
+        if (!jobs.length) { box.innerHTML = "No open deliveries"; return; }
+        box.innerHTML = jobs.map(j => {
+          const next = NEXT[j.status];
+          const p = j.place;
+          const where = p
+            ? `${p.name} - ${p.landmarks}<br><a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank">Open in Maps</a>`
+            : j.place_code;
+          const pinBox = next === "delivered"
+            ? `<input id="pin-${j.id}" placeholder="Recipient PIN">` : "";
+          return `<div class="card"><b>${j.id}</b> - ${j.status}<br>${j.description}<br>${where}
+            ${pinBox}<button onclick="advance('${j.id}', '${next}')">Mark ${next}</button>
+            <div id="msg-${j.id}"></div></div>`;
+        }).join("");
+      } catch (e) {
+        box.textContent = "Failed: " + e.message;
+      }
+    }
+
+    async function advance(id, next) {
+      const pinEl = document.getElementById("pin-" + id);
+      const res = await fetch(`/api/deliveries/${id}/status`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({status: next, pin: pinEl ? pinEl.value.trim() : ""})
+      });
+      const data = await res.json();
+      if (res.ok) loadJobs();
+      else document.getElementById("msg-" + id).textContent = "Error: " + data.error;
+    }
+
+    loadJobs();
+  </script>
+</body>
+</html>

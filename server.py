@@ -4,7 +4,7 @@ from urllib.parse import urlparse, parse_qs
 
 PLACES_FILE = "data/places.json"
 DELIVERIES_FILE = "data/deliveries.json"
-PAGES = {"/": "web/index.html", "/deliveries": "web/deliveries.html"}
+PAGES = {"/": "web/index.html", "/deliveries": "web/deliveries.html", "/courier": "web/courier.html"}
 STATUSES = ["created", "picked_up", "in_transit", "delivered"]
 
 def load(path):
@@ -78,6 +78,16 @@ class Handler(BaseHTTPRequestHandler):
             results = [p for p in places.values()
                        if q and q in (p["name"] + " " + p["landmarks"]).lower()]
             return self.send_json(200, results)
+        if url.path == "/api/deliveries":
+            deliveries = load(DELIVERIES_FILE)
+            places = load(PLACES_FILE)
+            jobs = []
+            for d in deliveries.values():
+                if d["status"] != "delivered":
+                    item = public(d)
+                    item["place"] = places.get(d["place_code"])
+                    jobs.append(item)
+            return self.send_json(200, jobs)
         if url.path.startswith("/api/deliveries/"):
             deliveries = load(DELIVERIES_FILE)
             tid = url.path.split("/")[-1].upper()
