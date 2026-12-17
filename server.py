@@ -66,6 +66,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path in PAGES:
             return self.send_page(PAGES[url.path])
+        if url.path == "/api/places":
+            return self.send_json(200, list(load(PLACES_FILE).values()))
         if url.path.startswith("/places/"):
             places = load(PLACES_FILE)
             code = url.path.split("/")[-1].upper()
@@ -79,11 +81,12 @@ class Handler(BaseHTTPRequestHandler):
                        if q and q in (p["name"] + " " + p["landmarks"]).lower()]
             return self.send_json(200, results)
         if url.path == "/api/deliveries":
+            show_all = "all" in parse_qs(url.query)
             deliveries = load(DELIVERIES_FILE)
             places = load(PLACES_FILE)
             jobs = []
             for d in deliveries.values():
-                if d["status"] != "delivered":
+                if show_all or d["status"] != "delivered":
                     item = public(d)
                     item["place"] = places.get(d["place_code"])
                     jobs.append(item)

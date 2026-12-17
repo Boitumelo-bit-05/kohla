@@ -27,6 +27,8 @@
   <input id="query" placeholder="Enter code or landmark words">
   <button onclick="find()">Search</button>
   <div id="findResult"></div>
+  <h3>Saved places</h3>
+<div id="placesList"></div>
 
   <script>
     function getLocation() {
@@ -56,6 +58,7 @@
       document.getElementById("registerResult").textContent = "";
       document.getElementById("registerResult").innerHTML =
         res.ok ? show(data) : "Error: " + data.error;
+        if (res.ok) loadPlaces();
     }
 
     async function find() {
@@ -71,6 +74,17 @@
       }
       document.getElementById("findResult").innerHTML = out;
     }
+    async function loadPlaces() {
+  try {
+    const res = await fetch("/api/places");
+    const list = await res.json();
+    document.getElementById("placesList").innerHTML =
+      list.length ? list.reverse().map(show).join("") : "No places yet";
+  } catch (e) {
+    document.getElementById("placesList").textContent = "Failed: " + e.message;
+  }
+}
+loadPlaces();
   </script>
 </body>
 </html>

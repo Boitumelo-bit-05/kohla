@@ -34,6 +34,8 @@
   <input id="pin" placeholder="Recipient PIN (only for delivered)">
   <button onclick="updateStatus()">Update</button>
   <div id="updResult"></div>
+  <h3>All deliveries</h3>
+<div id="allList"></div>
 
   <script>
     async function api(path, method, body) {
@@ -59,6 +61,7 @@
         ? `<div class="card">Tracking ID: <b>${r.data.id}</b><br>
            Recipient PIN: <b>${r.data.pin}</b><br>Share the PIN with the recipient only.</div>`
         : "Error: " + r.data.error);
+      loadAll();
     }
 
     async function track() {
@@ -75,7 +78,25 @@
       const r = await api("/api/deliveries/" + encodeURIComponent(val("updId")) + "/status",
         "POST", {status: val("newStatus"), pin: val("pin")});
       put("updResult", r.ok ? "Updated: " + r.data.status : "Error: " + r.data.error);
+      loadAll();
     }
+    async function loadAll() {
+  const r = await api("/api/deliveries?all=1", "GET");
+  if (!r.ok) return put("allList", "Error: " + r.data.error);
+  put("allList", r.data.length ? r.data.reverse().map(d =>
+    `<div class="card"><b>${d.id}</b> - ${d.status}<br>${d.description}<br>
+     To: ${d.place ? d.place.name : d.place_code}
+     <button onclick="pick('${d.id}')">Track this</button></div>`).join("")
+    : "No deliveries yet");
+}
+
+function pick(id) {
+  document.getElementById("trackId").value = id;
+  document.getElementById("updId").value = id;
+  track();
+}
+
+loadAll();
   </script>
 </body>
 </html>
