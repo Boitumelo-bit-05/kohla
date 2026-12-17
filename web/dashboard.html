@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kohla Dashboard</title>
+  <style>
+    body { font-family: sans-serif; max-width: 480px; margin: 20px auto; padding: 0 12px; }
+    button, .btn { display: block; width: 100%; padding: 12px; margin: 6px 0; font-size: 16px;
+      box-sizing: border-box; text-align: center; background: #e8e8e8; color: black;
+      border: 1px solid #999; border-radius: 4px; text-decoration: none; }
+    .card { background: #f2f2f2; padding: 10px; margin: 8px 0; border-radius: 6px; }
+    .big { font-size: 28px; font-weight: bold; }
+    .bar { background: #2a7de1; height: 14px; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <p><a href="/">Places</a> | <a href="/deliveries">Deliveries</a> | <a href="/courier">Courier</a> | Dashboard</p>
+  <h2>Dashboard</h2>
+  <button onclick="loadStats()">Refresh</button>
+  <a class="btn" href="/api/export/deliveries.csv">Download deliveries (CSV)</a>
+  <div id="stats">Loading...</div>
+
+  <script>
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, c =>
+        ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+    }
+
+    async function loadStats() {
+      const box = document.getElementById("stats");
+      try {
+        const res = await fetch("/api/stats");
+        const s = await res.json();
+        const avg = s.avg_delivery_minutes === null ? "No deliveries finished yet" : s.avg_delivery_minutes + " min";
+        const maxCount = Math.max(1, ...s.top_places.map(p => p.deliveries));
+        const statusLines = Object.entries(s.by_status)
+          .map(([k, v]) => `${esc(k)}: <b>${v}</b>`).join("<br>");
+        const top = s.top_places.map(p =>
+          `<div>${esc(p.name)} (${p.deliveries})
+           <div class="bar" style="width:${(p.deliveries / maxCount) * 100}%"></div></div>`).join("");
+        box.innerHTML = `
+          <div class="card"><div class="big">${s.total_places}</div>places registered
+            <br>${s.unverified_places} still marked New</div>
+          <div class="card"><div class="big">${s.total_deliveries}</div>deliveries total
+            <br>${s.open_deliveries} still open</div>
+          <div class="card"><b>By status</b><br>${statusLines}</div>
+          <div class="card"><b>Average delivery time</b><br>${avg}</div>
+          <div class="card"><b>Busiest places</b>${top || "<br>No deliveries yet"}</div>`;
+      } catch (e) {
+        box.textContent = "Failed: " + e.message;
+      }
+    }
+    loadStats();
+  </script>
+</body>
+</html>

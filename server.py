@@ -1,11 +1,17 @@
-import json, os, random, datetime
+import csv, io, json, os, random, datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse, parse_qs
 
 PLACES_FILE = "data/places.json"
 DELIVERIES_FILE = "data/deliveries.json"
-PAGES = {"/": "web/index.html", "/deliveries": "web/deliveries.html", "/courier": "web/courier.html"}
+PAGES = {
+    "/": "web/index.html",
+    "/deliveries": "web/deliveries.html",
+    "/courier": "web/courier.html",
+    "/dashboard": "web/dashboard.html",
+}
 STATUSES = ["created", "picked_up", "in_transit", "delivered"]
+TIME_FORMAT = "%Y-%m-%d %H:%M"
 
 def load(path):
     if not os.path.exists(path):
@@ -32,10 +38,75 @@ def make_tracking_id(deliveries):
             return tid
 
 def now():
-    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    return datetime.datetime.now().strftime(TIME_FORMAT)
 
 def public(delivery):
     return {k: v for k, v in delivery.items() if k != "pin"}
+
+def trust_info(place, deliveries):
+    delivered = sum(1 for d in deliveries.values()
+                    if d["place_code"] == place["code"] and d["status"] == "delivered")
+    confirmations = place.get("confirmations", 0)
+    score = confirmations + 2 * delivered
+    if score >= 10:
+        label = "Trusted"
+    elif score >= 3:
+        label = "Verified"
+    else:
+        label = "New"
+    result = dict(place)
+    result["confirmations"] = confirmations
+    result["corrections"] = place.get("corrections", [])
+    result["delivered_count"] = delivered
+    result["trust_score"] = score
+    result["trust_label"] = label
+    return result
+
+def build_stats():
+    places = load(PLACES_FILE)
+    deliveries = load(DELIVERIES_FILE)
+    by_status = {s: 0 for s in STATUSES}
+    per_place = {}
+    minutes = []
+    for d in deliveries.values():
+        by_status[d["status"]] += 1
+        place = places.get(d["place_code"])
+        name = place["name"] if place else d["place_code"]
+        per_place[name] = per_place.get(name, 0) + 1
+        if d["status"] == "delivered":
+            start = datetime.datetime.strptime(d["history"][0]["time"], TIME_FORMAT)
+            end = datetime.datetime.strptime(d["history"][-1]["time"], TIME_FORMAT)
+            minutes.append((end - start).total_seconds() / 60)
+    infos = [trust_info(p, deliveries) for p in places.values()]
+    top = sorted(per_place.items(), key=lambda x: x[1], reverse=True)[:10]
+    return {
+        "total_places": len(places),
+        "unverified_places": sum(1 for p in infos if p["trust_label"] == "New"),
+        "total_deliveries": len(deliveries),
+        "open_deliveries": len(deliveries) - by_status["delivered"],
+        "by_status": by_status,
+        "avg_delivery_minutes": round(sum(minutes) / len(minutes), 1) if minutes else None,
+        "top_places": [{"name": n, "deliveries": c} for n, c in top],
+    }
+
+def safe_cell(value):
+    text = str(value)
+    if text and text[0] in "=+-@":
+        return "'" + text
+    return text
+
+def deliveries_csv():
+    places = load(PLACES_FILE)
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["tracking_id", "place_code", "place_name", "description",
+                     "status", "created", "last_update"])
+    for d in load(DELIVERIES_FILE).values():
+        p = places.get(d["place_code"])
+        writer.writerow([safe_cell(d["id"]), safe_cell(d["place_code"]),
+                         safe_cell(p["name"] if p else ""), safe_cell(d["description"]),
+                         d["status"], d["history"][0]["time"], d["history"][-1]["time"]])
+    return out.getvalue().encode()
 
 class Handler(BaseHTTPRequestHandler):
     def send_json(self, status, obj):
@@ -55,9 +126,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_csv(self, body, filename):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/csv")
+        self.send_header("Content-Disposition", f"attachment; filename={filename}")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def read_json(self):
         try:
             length = int(self.headers.get("Content-Length", 0))
+            if length == 0:
+                return {}
             return json.loads(self.rfile.read(length))
         except ValueError:
             return None
@@ -66,20 +147,33 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path in PAGES:
             return self.send_page(PAGES[url.path])
+
         if url.path == "/api/places":
-            return self.send_json(200, list(load(PLACES_FILE).values()))
+            deliveries = load(DELIVERIES_FILE)
+            places = load(PLACES_FILE)
+            return self.send_json(200, [trust_info(p, deliveries) for p in places.values()])
+
+        if url.path == "/api/stats":
+            return self.send_json(200, build_stats())
+
+        if url.path == "/api/export/deliveries.csv":
+            return self.send_csv(deliveries_csv(), "deliveries.csv")
+
         if url.path.startswith("/places/"):
             places = load(PLACES_FILE)
             code = url.path.split("/")[-1].upper()
             if code in places:
-                return self.send_json(200, places[code])
+                return self.send_json(200, trust_info(places[code], load(DELIVERIES_FILE)))
             return self.send_json(404, {"error": "Code not found"})
+
         if url.path == "/search":
             places = load(PLACES_FILE)
+            deliveries = load(DELIVERIES_FILE)
             q = parse_qs(url.query).get("q", [""])[0].lower()
-            results = [p for p in places.values()
+            results = [trust_info(p, deliveries) for p in places.values()
                        if q and q in (p["name"] + " " + p["landmarks"]).lower()]
             return self.send_json(200, results)
+
         if url.path == "/api/deliveries":
             show_all = "all" in parse_qs(url.query)
             deliveries = load(DELIVERIES_FILE)
@@ -91,6 +185,7 @@ class Handler(BaseHTTPRequestHandler):
                     item["place"] = places.get(d["place_code"])
                     jobs.append(item)
             return self.send_json(200, jobs)
+
         if url.path.startswith("/api/deliveries/"):
             deliveries = load(DELIVERIES_FILE)
             tid = url.path.split("/")[-1].upper()
@@ -99,6 +194,7 @@ class Handler(BaseHTTPRequestHandler):
             d = public(deliveries[tid])
             d["place"] = load(PLACES_FILE).get(d["place_code"])
             return self.send_json(200, d)
+
         self.send_json(404, {"error": "Not found"})
 
     def do_POST(self):
@@ -120,7 +216,7 @@ class Handler(BaseHTTPRequestHandler):
             places = load(PLACES_FILE)
             code = make_code(name, places)
             places[code] = {"code": code, "name": name, "landmarks": landmarks,
-                            "lat": lat, "lng": lng}
+                            "lat": lat, "lng": lng, "confirmations": 0, "corrections": []}
             save(PLACES_FILE, places)
             return self.send_json(201, places[code])
 
@@ -142,7 +238,26 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(201, deliveries[tid])
 
         parts = url.path.split("/")
-        if len(parts) == 5 and parts[1] == "api" and parts[2] == "deliveries" and parts[4] == "status":
+
+        if len(parts) == 5 and parts[1] == "api" and parts[2] == "places" \
+                and parts[4] in ("confirm", "correct"):
+            places = load(PLACES_FILE)
+            code = parts[3].upper()
+            if code not in places:
+                return self.send_json(404, {"error": "Code not found"})
+            p = places[code]
+            if parts[4] == "confirm":
+                p["confirmations"] = p.get("confirmations", 0) + 1
+            else:
+                note = str(data.get("note", "")).strip()[:200]
+                if not note:
+                    return self.send_json(400, {"error": "Write what is wrong"})
+                p.setdefault("corrections", []).append({"note": note, "time": now()})
+            save(PLACES_FILE, places)
+            return self.send_json(200, trust_info(p, load(DELIVERIES_FILE)))
+
+        if len(parts) == 5 and parts[1] == "api" and parts[2] == "deliveries" \
+                and parts[4] == "status":
             deliveries = load(DELIVERIES_FILE)
             tid = parts[3].upper()
             if tid not in deliveries:

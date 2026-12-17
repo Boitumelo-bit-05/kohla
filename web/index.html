@@ -8,11 +8,14 @@
     body { font-family: sans-serif; max-width: 480px; margin: 20px auto; padding: 0 12px; }
     input, textarea, button { width: 100%; padding: 12px; margin: 6px 0; font-size: 16px; box-sizing: border-box; }
     .card { background: #f2f2f2; padding: 10px; margin: 8px 0; border-radius: 6px; }
+    .badge { padding: 2px 8px; border-radius: 10px; font-size: 13px; color: white; background: #888; }
+    .badge.Verified { background: #2a7de1; }
+    .badge.Trusted { background: #1e9e4a; }
   </style>
 </head>
 <body>
   <h2>Kohla</h2>
-  <p>Places | <a href="/deliveries">Deliveries</a></p>
+  <p>Places | <a href="/deliveries">Deliveries</a> | <a href="/courier">Courier</a> | <a href="/dashboard">Dashboard</a></p>
 
   <h3>Register a place</h3>
   <input id="name" placeholder="Place name">
@@ -27,10 +30,16 @@
   <input id="query" placeholder="Enter code or landmark words">
   <button onclick="find()">Search</button>
   <div id="findResult"></div>
+
   <h3>Saved places</h3>
-<div id="placesList"></div>
+  <div id="placesList"></div>
 
   <script>
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, c =>
+        ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+    }
+
     function getLocation() {
       navigator.geolocation.getCurrentPosition(p => {
         document.getElementById("lat").value = p.coords.latitude;
@@ -39,26 +48,59 @@
     }
 
     function show(p) {
-      return `<div class="card"><b>${p.code}</b> - ${p.name}<br>${p.landmarks}<br>
-        <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank">Open in Maps</a></div>`;
+      const label = p.trust_label || "New";
+      const corrections = (p.corrections || []).length;
+      return `<div class="card"><b>${esc(p.code)}</b> - ${esc(p.name)}
+        <span class="badge ${esc(label)}">${esc(label)}</span><br>
+        ${esc(p.landmarks)}<br>
+        Confirmed ${p.confirmations || 0} times, ${p.delivered_count || 0} deliveries, ${corrections} reports<br>
+        <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank">Open in Maps</a>
+        <button onclick="confirmPlace('${esc(p.code)}')">Confirm this is right</button>
+        <button onclick="reportPlace('${esc(p.code)}')">Report a problem</button></div>`;
+    }
+
+    async function post(path, body) {
+      try {
+        const res = await fetch(path, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(body)
+        });
+        return {ok: res.ok, data: await res.json()};
+      } catch (e) {
+        return {ok: false, data: {error: e.message}};
+      }
+    }
+
+    function refreshAll() {
+      loadPlaces();
+      if (document.getElementById("query").value.trim()) find();
+    }
+
+    async function confirmPlace(code) {
+      const r = await post("/api/places/" + code + "/confirm", {});
+      if (!r.ok) return alert(r.data.error);
+      refreshAll();
+    }
+
+    async function reportPlace(code) {
+      const note = prompt("What is wrong with this place?");
+      if (!note) return;
+      const r = await post("/api/places/" + code + "/correct", {note: note});
+      if (!r.ok) return alert(r.data.error);
+      refreshAll();
     }
 
     async function register() {
-      const res = await fetch("/places", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({
-          name: document.getElementById("name").value,
-          landmarks: document.getElementById("landmarks").value,
-          lat: document.getElementById("lat").value,
-          lng: document.getElementById("lng").value
-        })
+      const out = document.getElementById("registerResult");
+      const r = await post("/places", {
+        name: document.getElementById("name").value,
+        landmarks: document.getElementById("landmarks").value,
+        lat: document.getElementById("lat").value,
+        lng: document.getElementById("lng").value
       });
-      const data = await res.json();
-      document.getElementById("registerResult").textContent = "";
-      document.getElementById("registerResult").innerHTML =
-        res.ok ? show(data) : "Error: " + data.error;
-        if (res.ok) loadPlaces();
+      out.innerHTML = r.ok ? show(r.data) : "Error: " + esc(r.data.error);
+      if (r.ok) loadPlaces();
     }
 
     async function find() {
@@ -74,17 +116,19 @@
       }
       document.getElementById("findResult").innerHTML = out;
     }
+
     async function loadPlaces() {
-  try {
-    const res = await fetch("/api/places");
-    const list = await res.json();
-    document.getElementById("placesList").innerHTML =
-      list.length ? list.reverse().map(show).join("") : "No places yet";
-  } catch (e) {
-    document.getElementById("placesList").textContent = "Failed: " + e.message;
-  }
-}
-loadPlaces();
+      try {
+        const res = await fetch("/api/places");
+        const list = await res.json();
+        document.getElementById("placesList").innerHTML =
+          list.length ? list.reverse().map(show).join("") : "No places yet";
+      } catch (e) {
+        document.getElementById("placesList").textContent = "Failed: " + e.message;
+      }
+    }
+
+    loadPlaces();
   </script>
 </body>
 </html>
