@@ -4,7 +4,7 @@ Addresses and delivery tracking for places with no street address, starting in L
 
 Many homes and shops in Lesotho have no street address. Kohla gives every place a short code, a GPS pin, and landmark directions, so couriers can find it.
 
-![Kohla deliveries](docs/screenshot.png)
+![Kohla deliveries](docs/Screenshot.png)
 
 ## Features
 - Register a place and get a Kohla code (e.g. `HIG-3661`)
