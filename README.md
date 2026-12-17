@@ -9,9 +9,12 @@ Many homes and shops in Lesotho have no street address. Kohla gives every place 
 ## Features
 - Register a place and get a Kohla code (e.g. `HIG-3661`)
 - Look up a place by code or landmark words
+- Community verification: confirm or report a place, with a trust label (New, Verified, Trusted)
 - Create a delivery to a Kohla code and get a tracking ID
-- Update delivery status: picked up, in transit, delivered
+- Courier page with one-tap status updates
 - Delivery is confirmed with a recipient PIN
+- Business dashboard: totals, status counts, average delivery time, busiest places
+- CSV export of deliveries
 
 ## Run it locally
 You need Python 3 only. No installs.
@@ -23,11 +26,11 @@ You need Python 3 only. No installs.
 Then open http://localhost:8000
 
 ## Roadmap
-- Courier page with one-tap status buttons
+- Docker container
+- Deployment on AWS, defined with Terraform
+- CI pipeline with GitHub Actions
+- User accounts, API keys, and rate limiting
 - WhatsApp and SMS lookup
-- Community verification of places
-- Business dashboard
-- Deployment on AWS with Docker and Terraform
 
 ## Tech
 Python standard library, JSON storage, plain HTML/CSS/JavaScript.
