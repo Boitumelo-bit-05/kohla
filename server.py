@@ -11,6 +11,7 @@ PAGES = {
     "/dashboard": "web/dashboard.html",
 }
 STATUSES = ["created", "picked_up", "in_transit", "delivered"]
+STATIC = {"/style.css": ("web/style.css", "text/css"), "/nav.js": ("web/nav.js", "application/javascript")}
 TIME_FORMAT = "%Y-%m-%d %H:%M"
 
 def load(path):
@@ -147,6 +148,15 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path in PAGES:
             return self.send_page(PAGES[url.path])
+        if url.path in STATIC:
+            path, kind = STATIC[url.path]
+            with open(path, "rb") as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", kind + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
 
         if url.path == "/api/places":
             deliveries = load(DELIVERIES_FILE)

@@ -1,92 +1,108 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kohla Deliveries</title>
-  <style>
-    body { font-family: sans-serif; max-width: 480px; margin: 20px auto; padding: 0 12px; }
-    input, textarea, select, button { width: 100%; padding: 12px; margin: 6px 0; font-size: 16px; box-sizing: border-box; }
-    .card { background: #f2f2f2; padding: 10px; margin: 8px 0; border-radius: 6px; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kohla: Deliveries</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/nav.js" defer></script>
 </head>
 <body>
-<p><a href="/">Places</a> | Deliveries | <a href="/courier">Courier</a> | <a href="/dashboard">Dashboard</a></p>
+<main>
+  <h1>Deliveries</h1>
 
-  <h2>Create a delivery</h2>
-  <input id="placeCode" placeholder="Kohla code (e.g. HAM-4821)">
-  <textarea id="description" placeholder="What is being delivered?"></textarea>
-  <button onclick="createDelivery()">Create delivery</button>
-  <div id="createResult"></div>
+  <div class="card">
+    <h3>Create a delivery</h3>
+    <input id="placeCode" placeholder="Kohla code, e.g. HIG-3661">
+    <textarea id="description" placeholder="What is being delivered?"></textarea>
+    <button onclick="createDelivery()">Create delivery</button>
+    <div id="createResult"></div>
+  </div>
 
-  <h3>Track a delivery</h3>
-  <input id="trackId" placeholder="Tracking ID (e.g. KD-123456)">
-  <button onclick="track()">Track</button>
-  <div id="trackResult"></div>
+  <div class="card">
+    <h3>Track a delivery</h3>
+    <input id="trackId" placeholder="Tracking ID, e.g. KD-123456">
+    <button onclick="track()">Track</button>
+    <div id="trackResult"></div>
+  </div>
 
-  <h3>Courier: update status</h3>
-  <input id="updId" placeholder="Tracking ID">
-  <select id="newStatus">
-    <option value="picked_up">picked_up</option>
-    <option value="in_transit">in_transit</option>
-    <option value="delivered">delivered</option>
-  </select>
-  <input id="pin" placeholder="Recipient PIN (only for delivered)">
-  <button onclick="updateStatus()">Update</button>
-  <div id="updResult"></div>
-  <h3>All deliveries</h3>
-<div id="allList"></div>
+  <div class="card">
+    <h3>Update status</h3>
+    <input id="updId" placeholder="Tracking ID">
+    <select id="newStatus">
+      <option value="picked_up">picked_up</option>
+      <option value="in_transit">in_transit</option>
+      <option value="delivered">delivered</option>
+    </select>
+    <input id="pin" placeholder="Recipient PIN (only for delivered)">
+    <button onclick="updateStatus()">Update</button>
+    <div id="updResult"></div>
+  </div>
 
-  <script>
-    async function api(path, method, body) {
-      try {
-        const res = await fetch(path, {
-          method: method,
-          headers: {"Content-Type": "application/json"},
-          body: body ? JSON.stringify(body) : undefined
-        });
-        return {ok: res.ok, data: await res.json()};
-      } catch (e) {
-        return {ok: false, data: {error: e.message}};
-      }
-    }
+  <h2>All deliveries</h2>
+  <div id="allList"></div>
+</main>
+<script>
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+}
 
-    function val(id) { return document.getElementById(id).value.trim(); }
-    function put(id, html) { document.getElementById(id).innerHTML = html; }
+async function api(path, method, body) {
+  try {
+    const res = await fetch(path, {
+      method: method,
+      headers: {"Content-Type": "application/json"},
+      body: body ? JSON.stringify(body) : undefined
+    });
+    return {ok: res.ok, data: await res.json()};
+  } catch (e) {
+    return {ok: false, data: {error: e.message}};
+  }
+}
 
-    async function createDelivery() {
-      const r = await api("/api/deliveries", "POST",
-        {place_code: val("placeCode"), description: val("description")});
-      put("createResult", r.ok
-        ? `<div class="card">Tracking ID: <b>${r.data.id}</b><br>
-           Recipient PIN: <b>${r.data.pin}</b><br>Share the PIN with the recipient only.</div>`
-        : "Error: " + r.data.error);
-      loadAll();
-    }
+function val(id) { return document.getElementById(id).value.trim(); }
+function put(id, html) { document.getElementById(id).innerHTML = html; }
 
-    async function track() {
-      const r = await api("/api/deliveries/" + encodeURIComponent(val("trackId")), "GET");
-      if (!r.ok) return put("trackResult", "Error: " + r.data.error);
-      const d = r.data;
-      const place = d.place ? `${d.place.name} - ${d.place.landmarks}` : d.place_code;
-      const history = d.history.map(h => `<li>${h.status} (${h.time})</li>`).join("");
-      put("trackResult", `<div class="card"><b>${d.id}</b> - ${d.status}<br>
-        ${d.description}<br>To: ${place}<ul>${history}</ul></div>`);
-    }
+async function createDelivery() {
+  const r = await api("/api/deliveries", "POST",
+    {place_code: val("placeCode"), description: val("description")});
+  put("createResult", r.ok
+    ? `<div class="card">Tracking ID <span class="code">${esc(r.data.id)}</span><br>
+       Recipient PIN <span class="code">${esc(r.data.pin)}</span>
+       <div class="meta">Share the PIN with the recipient only.</div></div>`
+    : "Error: " + esc(r.data.error));
+  loadAll();
+}
 
-    async function updateStatus() {
-      const r = await api("/api/deliveries/" + encodeURIComponent(val("updId")) + "/status",
-        "POST", {status: val("newStatus"), pin: val("pin")});
-      put("updResult", r.ok ? "Updated: " + r.data.status : "Error: " + r.data.error);
-      loadAll();
-    }
-    async function loadAll() {
+async function track() {
+  const r = await api("/api/deliveries/" + encodeURIComponent(val("trackId")), "GET");
+  if (!r.ok) return put("trackResult", "Error: " + esc(r.data.error));
+  const d = r.data;
+  const place = d.place ? `${d.place.name} - ${d.place.landmarks}` : d.place_code;
+  const history = d.history.map(h => `<li>${esc(h.status)} (${esc(h.time)})</li>`).join("");
+  put("trackResult", `<div class="card"><span class="code">${esc(d.id)}</span>
+    <span class="status ${esc(d.status)}">${esc(d.status)}</span>
+    <div>${esc(d.description)}</div><div class="meta">To: ${esc(place)}</div>
+    <ul>${history}</ul></div>`);
+}
+
+async function updateStatus() {
+  const r = await api("/api/deliveries/" + encodeURIComponent(val("updId")) + "/status",
+    "POST", {status: val("newStatus"), pin: val("pin")});
+  put("updResult", r.ok ? "Updated: " + esc(r.data.status) : "Error: " + esc(r.data.error));
+  loadAll();
+}
+
+async function loadAll() {
   const r = await api("/api/deliveries?all=1", "GET");
-  if (!r.ok) return put("allList", "Error: " + r.data.error);
+  if (!r.ok) return put("allList", "Error: " + esc(r.data.error));
   put("allList", r.data.length ? r.data.reverse().map(d =>
-    `<div class="card"><b>${d.id}</b> - ${d.status}<br>${d.description}<br>
-     To: ${d.place ? d.place.name : d.place_code}
-     <button onclick="pick('${d.id}')">Track this</button></div>`).join("")
+    `<div class="card"><span class="code">${esc(d.id)}</span>
+     <span class="status ${esc(d.status)}">${esc(d.status)}</span>
+     <div>${esc(d.description)}</div>
+     <div class="meta">To: ${esc(d.place ? d.place.name : d.place_code)}</div>
+     <button class="ghost" onclick="pick('${esc(d.id)}')">Track this</button></div>`).join("")
     : "No deliveries yet");
 }
 
@@ -94,9 +110,10 @@ function pick(id) {
   document.getElementById("trackId").value = id;
   document.getElementById("updId").value = id;
   track();
+  window.scrollTo({top: 0, behavior: "smooth"});
 }
 
 loadAll();
-  </script>
+</script>
 </body>
 </html>

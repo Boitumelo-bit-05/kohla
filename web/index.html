@@ -1,134 +1,133 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kohla</title>
-  <style>
-    body { font-family: sans-serif; max-width: 480px; margin: 20px auto; padding: 0 12px; }
-    input, textarea, button { width: 100%; padding: 12px; margin: 6px 0; font-size: 16px; box-sizing: border-box; }
-    .card { background: #f2f2f2; padding: 10px; margin: 8px 0; border-radius: 6px; }
-    .badge { padding: 2px 8px; border-radius: 10px; font-size: 13px; color: white; background: #888; }
-    .badge.Verified { background: #2a7de1; }
-    .badge.Trusted { background: #1e9e4a; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kohla: Places</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/nav.js" defer></script>
 </head>
 <body>
-  <h2>Kohla</h2>
-  <p>Places | <a href="/deliveries">Deliveries</a> | <a href="/courier">Courier</a> | <a href="/dashboard">Dashboard</a></p>
+<main>
+  <h1>Places</h1>
 
-  <h3>Register a place</h3>
-  <input id="name" placeholder="Place name">
-  <textarea id="landmarks" placeholder="Landmarks and directions"></textarea>
-  <button onclick="getLocation()">Use my location</button>
-  <input id="lat" placeholder="Latitude">
-  <input id="lng" placeholder="Longitude">
-  <button onclick="register()">Get Kohla code</button>
-  <div id="registerResult"></div>
+  <div class="card">
+    <h3>Register a place</h3>
+    <input id="name" placeholder="Place name">
+    <textarea id="landmarks" placeholder="Landmarks and directions"></textarea>
+    <button class="ghost" onclick="getLocation()">Use my location</button>
+    <input id="lat" placeholder="Latitude">
+    <input id="lng" placeholder="Longitude">
+    <button onclick="register()">Get Kohla code</button>
+    <div id="registerResult"></div>
+  </div>
 
-  <h3>Find a place</h3>
-  <input id="query" placeholder="Enter code or landmark words">
-  <button onclick="find()">Search</button>
-  <div id="findResult"></div>
+  <div class="card">
+    <h3>Find a place</h3>
+    <input id="query" placeholder="Code or landmark words">
+    <button onclick="find()">Search</button>
+    <div id="findResult"></div>
+  </div>
 
-  <h3>Saved places</h3>
+  <h2>Saved places</h2>
   <div id="placesList"></div>
+</main>
+<script>
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+}
 
-  <script>
-    function esc(s) {
-      return String(s).replace(/[&<>"']/g, c =>
-        ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-    }
+function getLocation() {
+  navigator.geolocation.getCurrentPosition(p => {
+    document.getElementById("lat").value = p.coords.latitude;
+    document.getElementById("lng").value = p.coords.longitude;
+  }, () => alert("Could not get location"));
+}
 
-    function getLocation() {
-      navigator.geolocation.getCurrentPosition(p => {
-        document.getElementById("lat").value = p.coords.latitude;
-        document.getElementById("lng").value = p.coords.longitude;
-      }, () => alert("Could not get location"));
-    }
+function show(p) {
+  const label = p.trust_label || "New";
+  const reports = (p.corrections || []).length;
+  return `<div class="card"><span class="code">${esc(p.code)}</span>
+    <span class="badge ${esc(label)}">${esc(label)}</span>
+    <div><b>${esc(p.name)}</b></div>
+    <div>${esc(p.landmarks)}</div>
+    <div class="meta">Confirmed ${p.confirmations || 0}, deliveries ${p.delivered_count || 0}, reports ${reports}</div>
+    <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener">Open in Maps</a>
+    <button onclick="confirmPlace('${esc(p.code)}')">Confirm this is right</button>
+    <button class="ghost" onclick="reportPlace('${esc(p.code)}')">Report a problem</button></div>`;
+}
 
-    function show(p) {
-      const label = p.trust_label || "New";
-      const corrections = (p.corrections || []).length;
-      return `<div class="card"><b>${esc(p.code)}</b> - ${esc(p.name)}
-        <span class="badge ${esc(label)}">${esc(label)}</span><br>
-        ${esc(p.landmarks)}<br>
-        Confirmed ${p.confirmations || 0} times, ${p.delivered_count || 0} deliveries, ${corrections} reports<br>
-        <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank">Open in Maps</a>
-        <button onclick="confirmPlace('${esc(p.code)}')">Confirm this is right</button>
-        <button onclick="reportPlace('${esc(p.code)}')">Report a problem</button></div>`;
-    }
+async function post(path, body) {
+  try {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body)
+    });
+    return {ok: res.ok, data: await res.json()};
+  } catch (e) {
+    return {ok: false, data: {error: e.message}};
+  }
+}
 
-    async function post(path, body) {
-      try {
-        const res = await fetch(path, {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify(body)
-        });
-        return {ok: res.ok, data: await res.json()};
-      } catch (e) {
-        return {ok: false, data: {error: e.message}};
-      }
-    }
+function refreshAll() {
+  loadPlaces();
+  if (document.getElementById("query").value.trim()) find();
+}
 
-    function refreshAll() {
-      loadPlaces();
-      if (document.getElementById("query").value.trim()) find();
-    }
+async function confirmPlace(code) {
+  const r = await post("/api/places/" + code + "/confirm", {});
+  if (!r.ok) return alert(r.data.error);
+  refreshAll();
+}
 
-    async function confirmPlace(code) {
-      const r = await post("/api/places/" + code + "/confirm", {});
-      if (!r.ok) return alert(r.data.error);
-      refreshAll();
-    }
+async function reportPlace(code) {
+  const note = prompt("What is wrong with this place?");
+  if (!note) return;
+  const r = await post("/api/places/" + code + "/correct", {note: note});
+  if (!r.ok) return alert(r.data.error);
+  refreshAll();
+}
 
-    async function reportPlace(code) {
-      const note = prompt("What is wrong with this place?");
-      if (!note) return;
-      const r = await post("/api/places/" + code + "/correct", {note: note});
-      if (!r.ok) return alert(r.data.error);
-      refreshAll();
-    }
+async function register() {
+  const out = document.getElementById("registerResult");
+  const r = await post("/places", {
+    name: document.getElementById("name").value,
+    landmarks: document.getElementById("landmarks").value,
+    lat: document.getElementById("lat").value,
+    lng: document.getElementById("lng").value
+  });
+  out.innerHTML = r.ok ? show(r.data) : "Error: " + esc(r.data.error);
+  if (r.ok) loadPlaces();
+}
 
-    async function register() {
-      const out = document.getElementById("registerResult");
-      const r = await post("/places", {
-        name: document.getElementById("name").value,
-        landmarks: document.getElementById("landmarks").value,
-        lat: document.getElementById("lat").value,
-        lng: document.getElementById("lng").value
-      });
-      out.innerHTML = r.ok ? show(r.data) : "Error: " + esc(r.data.error);
-      if (r.ok) loadPlaces();
-    }
+async function find() {
+  const q = document.getElementById("query").value.trim();
+  let res = await fetch("/places/" + encodeURIComponent(q));
+  let out = "";
+  if (res.ok) {
+    out = show(await res.json());
+  } else {
+    res = await fetch("/search?q=" + encodeURIComponent(q));
+    const list = await res.json();
+    out = list.length ? list.map(show).join("") : "No places found";
+  }
+  document.getElementById("findResult").innerHTML = out;
+}
 
-    async function find() {
-      const q = document.getElementById("query").value.trim();
-      let res = await fetch("/places/" + encodeURIComponent(q));
-      let out = "";
-      if (res.ok) {
-        out = show(await res.json());
-      } else {
-        res = await fetch("/search?q=" + encodeURIComponent(q));
-        const list = await res.json();
-        out = list.length ? list.map(show).join("") : "No places found";
-      }
-      document.getElementById("findResult").innerHTML = out;
-    }
+async function loadPlaces() {
+  try {
+    const res = await fetch("/api/places");
+    const list = await res.json();
+    document.getElementById("placesList").innerHTML =
+      list.length ? list.reverse().map(show).join("") : "No places yet";
+  } catch (e) {
+    document.getElementById("placesList").textContent = "Failed: " + e.message;
+  }
+}
 
-    async function loadPlaces() {
-      try {
-        const res = await fetch("/api/places");
-        const list = await res.json();
-        document.getElementById("placesList").innerHTML =
-          list.length ? list.reverse().map(show).join("") : "No places yet";
-      } catch (e) {
-        document.getElementById("placesList").textContent = "Failed: " + e.message;
-      }
-    }
-
-    loadPlaces();
-  </script>
+loadPlaces();
+</script>
 </body>
 </html>
